@@ -110,7 +110,6 @@ pub fn arb_perp<'info>(ctx: Context<'info, ArbPerp<'info>>, market_index: u16) -
             auction_duration: None,
             auction_start_price: None,
             auction_end_price: None,
-            trigger_price_type: None,
             callback_rate: None,
         }
     };
