@@ -19,7 +19,7 @@ use drift_rs::{
         CommitmentConfig, MarketType, Order, OrderStatus, ReferrerInfo, RpcSendTransactionConfig,
     },
     websocket_program_account_subscriber::ProgramAccountUpdate,
-    DriftClient, Pubkey, Wallet,
+    DriftClient, OrderExt, Pubkey, Wallet,
 };
 use futures::StreamExt;
 use solana_sdk::signature::Signature;
@@ -42,10 +42,10 @@ fn log_details(order: &Order) {
         Auction duration: {} slots\n\
         Order base asset amount: {}\n\
         Order base asset amount filled: {}",
-        order.market_type,
+        order.market_type(),
         order.market_index,
         order.price,
-        order.direction,
+        order.direction(),
         order.auction_start_price,
         order.auction_end_price,
         order.auction_duration,
@@ -147,7 +147,7 @@ impl Jitter {
         let markets = self.drift_client.get_all_perp_market_ids();
         let mut swift_order_stream = self
             .drift_client
-            .subscribe_swift_orders(&markets)
+            .subscribe_swift_orders(&markets, None, None, None)
             .await
             .map_err(|err| {
                 log::warn!("failed to start swift subscriber: {err:?}");
@@ -193,7 +193,7 @@ impl Jitter {
         let user_stats_key = Wallet::derive_stats_account(&user.authority);
 
         for order in user.orders {
-            if order.status != OrderStatus::Open
+            if order.status() != Some(OrderStatus::Open)
                 || order.auction_duration == 0
                 || self.exclusion_criteria.load(Ordering::Relaxed)
             {
@@ -206,7 +206,7 @@ impl Jitter {
                 continue;
             }
 
-            match order.market_type {
+            match order.market_type().unwrap_or_default() {
                 MarketType::Perp => {
                     if let Some(param) = self.perp_params.get(&order.market_index) {
                         let perp_market = self
@@ -337,8 +337,7 @@ impl Jitter {
     pub async fn on_swift_order(&self, signed_order_info: SignedOrderInfo) -> JitResult<()> {
         log::info!("Signed order received");
         let taker_authority = &signed_order_info.taker_authority;
-        let taker_pubkey =
-            Wallet::derive_user_account(taker_authority, signed_order_info.taker_subaccount_id());
+        let taker_pubkey = signed_order_info.taker_subaccount();
         let taker_stats_key = Wallet::derive_stats_account(taker_authority);
 
         let order = signed_order_info.order_params();
